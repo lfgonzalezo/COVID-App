@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COVID Protocols</title>
+<meta name="claude:search" content="A simple offline COVID-19 protocols app with a protocols page and interactive step-by-step scenarios: feeling sick or testing positive, being exposed, checking whether you can go back to work or school, and emergency warning signs. Tap-through cards on a clean white page with a deep teal header. Works like a pocket first-aid card or symptom checker.">
+<meta name="theme-color" content="#0d5c63">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE calm, clinical, plain words
+   IDEA a laminated pocket protocol card you flip through
+   PICTURE the scenario cards themselves, big tap targets
+   COLOUR white, ink, deep teal header band, red only for emergencies
+   TYPE system sans (no web fonts so it works offline); LAYOUT one column, max 640px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1416);--ink:light-dark(#111b1d,#e9f1f2);--mut:light-dark(#4f5e61,#a6b6b9);--tl:#0d5c63;--tl2:light-dark(#e3f1f2,#16292c);--line:light-dark(#d6e2e3,#26393c);--red:light-dark(#b3261e,#ff8a80);--redbg:light-dark(#fdecea,#3a1513);--ok:light-dark(#1d6b3a,#8fd6a7)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:16px max(4vw,16px) 48px}
+h1,h2{line-height:1.1;text-wrap:balance;margin:0 0 8px}h2{font-size:26px}h3{font-size:18px;margin:20px 0 6px}
+p{margin:0 0 12px}ul{padding-left:20px;margin:0 0 12px}li{margin-bottom:6px}
+button,.btn{font:inherit;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:12px 16px;cursor:pointer;text-align:left;width:100%;display:block;text-decoration:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--tl);outline-offset:2px}
+.small{font-size:14px;color:var(--mut)}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--tl);color:#fff;padding:18px max(4vw,16px) 20px}
+header .in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
+header h1{font-size:24px;margin:0}header svg{flex:none}
+header .back{width:auto;min-height:44px;background:transparent;border-color:#ffffff66;color:#fff;padding:8px 14px;margin-left:auto}
+#off{font-size:13px;opacity:.85;margin:4px 0 0}
+</style>
+<header><div class="in">
+<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#fff"/><path d="M14 7h8v7h7v8h-7v7h-8v-7H7v-8h7z" fill="#0d5c63"/></svg>
+<div><h1>COVID Protocols</h1><p id="off">Works offline once installed</p></div>
+<button class="back" id="back" hidden>Back</button>
+</div></header>
+
+<style>
+.grid{display:grid;gap:10px;margin-top:8px}
+.tile{display:flex;gap:14px;align-items:center;padding:16px}
+.tile b{display:block;font-size:17px}.tile span{color:var(--mut);font-size:14px}
+.tile i{flex:none;width:40px;height:40px;border-radius:10px;background:var(--tl2);display:grid;place-items:center;font-style:normal;font-weight:700;color:var(--tl)}
+.tile.em{border-color:var(--red);background:var(--redbg)}.tile.em i{background:var(--red);color:#fff}
+.card{border:1.5px solid var(--line);border-radius:16px;padding:18px;margin-top:12px}
+.alert{background:var(--redbg);border:2px solid var(--red);border-radius:16px;padding:18px;margin-top:12px}
+.alert h2{color:var(--red)}
+.good{border-color:var(--ok)}.good h2{color:var(--ok)}
+.opts{display:grid;gap:10px;margin-top:14px}
+.opts button:hover{border-color:var(--tl)}
+.step{font-size:13px;color:var(--mut);margin-bottom:6px}
+label.chk{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+label.chk input{width:24px;height:24px;flex:none;margin-top:1px;accent-color:var(--tl)}
+.primary{background:var(--tl);color:#fff;border-color:var(--tl);text-align:center;margin-top:14px;font-weight:600}
+.call{display:inline-block;font-size:28px;font-weight:800;color:var(--red);margin:4px 0 8px}
+</style>
+<main id="app" aria-live="polite"></main>
+
+<script>
+{
+const app=document.getElementById('app'),back=document.getElementById('back');
+const EMERG=['Trouble breathing','Pain or pressure in the chest that won\'t go away','New confusion','Can\'t wake up or stay awake','Pale, gray or blue-colored skin, lips or nail beds','Any other symptom that is severe or worrying'];
+const HIGHRISK='Age 65 or older, a weakened immune system, pregnancy, or a long-term condition such as heart or lung disease, diabetes or obesity.';
+const ul=a=>'<ul>'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>';
+const plus5=()=>{const d=new Date();d.setDate(d.getDate()+5);return d.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})};
+
+const HOME=`<h2 style="margin-top:8px">What's going on?</h2><p class="small">Pick a situation for step-by-step guidance, or read the full protocols.</p>
+<div class="grid">
+<a class="btn tile em" href="#emergency"><i>!</i><div><b>Emergency warning signs</b><span>Check right now</span></div></a>
+<a class="btn tile" href="#sick"><i>1</i><div><b>I feel sick or tested positive</b><span>What to do next</span></div></a>
+<a class="btn tile" href="#exposed"><i>2</i><div><b>I was around someone with COVID</b><span>Exposure steps</span></div></a>
+<a class="btn tile" href="#return"><i>3</i><div><b>Can I go back to work or school?</b><span>Quick checker</span></div></a>
+<a class="btn tile" href="#protocols"><i>≡</i><div><b>Full protocols</b><span>Prevention, isolation, testing</span></div></a>
+</div>
+<p class="small" style="margin-top:20px">Based on the CDC's Respiratory Virus Guidance (covers COVID-19, flu and RSV). Healthcare settings, employers and schools may have their own rules. This is general information, not medical advice.</p>`;
+
+const PROTO=`<h2 style="margin-top:8px">Protocols</h2>
+<h3>Prevent it</h3>${ul(['Stay up to date on COVID-19 vaccines.','Wash hands often or use hand sanitizer.','Bring in fresh air: open windows, use fans or air purifiers.','Cover coughs and sneezes.','Consider a well-fitting mask in crowded indoor places, especially during surges or if you are at higher risk.'])}
+<h3>If you are sick</h3>${ul(['Stay home and away from others.','Go back to normal activities only when, for at least 24 hours, you have had no fever without fever-reducing medicine <b>and</b> your symptoms are getting better overall.','Then take extra care for the next 5 days (see below).'])}
+<h3>The 5 days after</h3>${ul(['Wear a well-fitting mask around others.','Keep distance, especially from people at higher risk.','Keep up handwashing and fresh air.','Consider testing before being around vulnerable people.','If fever comes back or you feel worse, stay home again.'])}
+<h3>Testing</h3>${ul(['Test as soon as you have symptoms.','A negative home test with symptoms: test again 48 hours later.','No symptoms after exposure: wait at least 5 days, then test.','Check your home tests\' expiration dates (some have extended dates online).'])}
+<h3>Treatment</h3>${ul(['If you are at higher risk, contact a doctor or pharmacist as soon as you test positive. Antiviral pills work best when started within 5 days of symptoms.','Higher risk means: '+HIGHRISK])}
+<h3>Get emergency help for</h3>${ul(EMERG)}<p>Call <b>911</b> (US) or your local emergency number.</p>`;
+
+const EMQ={title:'Emergency check',q:'Do you or the sick person have any of these right now?',list:EMERG,
+ opts:[['Yes, one or more','em_yes'],['No, none of these','em_no']]};
+
+const FLOWS={
+ emergency:{start:'e1',nodes:{
+  e1:EMQ,
+  em_yes:{end:'alert'},
+  em_no:{end:'card',h:'No emergency signs right now',b:'<p>Keep watching for them. If any appear, or symptoms suddenly get worse, get help right away.</p><a class="btn primary" href="#sick">Next: what to do while sick</a>'}}},
+ sick:{start:'s1',nodes:{
+  s1:{...EMQ,step:'Step 1 of 3',opts:[['Yes, one or more','em_yes'],['No','s2']]},
+  em_yes:{end:'alert'},
+  s2:{step:'Step 2 of 3',q:'Have you taken a COVID test?',opts:[['Yes, it was positive','s3'],['Yes, it was negative','neg'],['Not yet','notest']]},
+  neg:{end:'card',h:'Negative test, but you feel sick',b:'<p>Home tests can miss early infection. <b>Test again in 48 hours.</b> Either way, follow the stay-home steps while you are sick — flu and RSV spread too.</p><a class="btn" href="#sick" data-goto="s3">Continue</a>'},
+  notest:{end:'card',h:'Test if you can',b:'<p>Testing now helps you get treatment in time if you need it. Until then, stay home and away from others.</p><a class="btn" href="#sick" data-goto="s3">Continue</a>'},
+  s3:{step:'Step 3 of 3',q:'Are you at higher risk of getting very sick?',list:[HIGHRISK],opts:[['Yes','hr'],['No / not sure','plan']]},
+  hr:{end:'card',h:'Contact a doctor or pharmacist today',b:'<p>Antiviral treatment can lower your risk of severe illness, but it works best when started within <b>5 days</b> of your first symptoms. Call your doctor, a telehealth service, or a pharmacy.</p><a class="btn" href="#sick" data-goto="plan">See your stay-home plan</a>'},
+  plan:{end:'plan'}}},
+ exposed:{start:'x1',nodes:{
+  x1:{q:'Do you have any symptoms now?',list:['Fever or chills, cough, sore throat, runny nose, body aches, headache, tiredness, new loss of taste or smell'],opts:[['Yes','xsick'],['No','x2']]},
+  xsick:{end:'card',h:'Treat it as being sick',b:'<p>Stay home, test now, and follow the sick steps.</p><a class="btn primary" href="#sick">Go to: I feel sick</a>'},
+  x2:{q:'You don\'t need to quarantine. Do you live with or care for someone at higher risk?',list:[HIGHRISK],opts:[['Yes','xhr'],['No','xok']]},
+  xhr:{end:'card',h:'Take extra care around them',b:ul(['Wear a mask around them indoors.','Open windows or run an air purifier.','Test about 5 days after the exposure, and right away if symptoms start.','Watch for symptoms for 10 days.'])},
+  xok:{end:'card',h:'Carry on, and keep watch',b:ul(['Go about your day.','Consider a mask in crowded indoor places for a few days.','Test about 5 days after the exposure.','If symptoms start, stay home and test.'])}}}
+};
+
+let path=[];
+function render(){
+ const v=(location.hash||'#home').slice(1);
+ back.hidden=v==='home'||!v;
+ if(v==='protocols'){app.innerHTML=PROTO;return}
+ if(v==='return'){return renderReturn()}
+ const f=FLOWS[v];
+ if(!f){app.innerHTML=HOME;return}
+ if(!path.length||path.flow!==v){path=[f.start];path.flow=v}
+ const id=path[path.length-1],n=f.nodes[id];
+ if(n.end==='alert'){app.innerHTML=`<div class="alert"><h2>Get emergency help now</h2><p>Call</p><div class="call">911</div><p>or your local emergency number (112 in Europe, 999 in the UK). Tell them about the symptoms and that COVID is possible.</p></div><p class="small" style="margin-top:14px">If you can, put on a mask before help arrives.</p>`;return}
+ if(n.end==='plan'){app.innerHTML=`<div class="card"><h2>Your stay-home plan</h2>${ul(['Stay home and away from others, including people you live with if you can.','Rest, drink fluids, and use fever reducers if needed.','Watch for emergency warning signs.'])}<p>Use the checker below each day to see when you can go back out.</p><a class="btn primary" href="#return">Can I go back yet?</a></div>`;return}
+ if(n.end==='card'){app.innerHTML=`<div class="card good"><h2>${n.h}</h2>${n.b}</div>`;bindGoto();return}
+ app.innerHTML=`<div class="card">${n.step?`<div class="step">${n.step}</div>`:''}<h2>${n.q}</h2>${n.list?ul(n.list):''}<div class="opts">${n.opts.map(o=>`<button data-to="${o[1]}">${o[0]}</button>`).join('')}</div></div>`;
+ app.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{path.push(b.dataset.to);render();window.scrollTo(0,0)});
+}
+function bindGoto(){app.querySelectorAll('[data-goto]').forEach(a=>a.onclick=e=>{e.preventDefault();path.push(a.dataset.goto);render();window.scrollTo(0,0)})}
+function renderReturn(){
+ app.innerHTML=`<div class="card"><h2>Can I go back to work or school?</h2><p class="small">Tick what has been true for at least the last 24 hours.</p>
+ <label class="chk"><input type="checkbox" id="c1"><span>No fever, <b>without</b> taking fever-reducing medicine</span></label>
+ <label class="chk"><input type="checkbox" id="c2"><span>Symptoms are getting better overall</span></label>
+ <label class="chk"><input type="checkbox" id="c3"><span>No emergency warning signs</span></label>
+ <div id="res"></div></div>`;
+ const upd=()=>{const a=c1.checked,b=c2.checked,c=c3.checked,r=document.getElementById('res');
+  if(!c&&a&&b){r.innerHTML=`<div class="alert"><h2>Check emergency signs first</h2><a class="btn" href="#emergency">Emergency check</a></div>`;return}
+  r.innerHTML=a&&b&&c?`<div class="card good"><h2>Yes, you can resume normal activities</h2><p>Take extra care for 5 days — until <b>${plus5()}</b>:</p>${ul(['Mask around others','Keep distance from people at higher risk','Wash hands, keep air fresh','Stay home again if fever returns or you feel worse'])}<p class="small">Your workplace or school may have its own rules.</p></div>`
+  :`<div class="card"><h2>Not yet — keep staying home</h2><p>Check again tomorrow. Both the fever and symptom conditions must be true for a full 24 hours.</p></div>`};
+ const c1=document.getElementById('c1'),c2=document.getElementById('c2'),c3=document.getElementById('c3');
+ [c1,c2,c3].forEach(x=>x.onchange=upd);upd();
+}
+back.onclick=()=>{const v=location.hash.slice(1);if(FLOWS[v]&&path.length>1){path.pop();render()}else{location.hash='home'}};
+window.addEventListener('hashchange',()=>{path=[];render();window.scrollTo(0,0)});
+render();
+try{if('serviceWorker' in navigator&&window.self===window.top&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
